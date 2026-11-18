@@ -168,7 +168,7 @@ const LEGAL_VALUES = [
   { v: 8, label: "8", cls: "std-8", valueClass: "std-value", num: null, group: "std" },
   { v: 16, label: "16", cls: "std-16", valueClass: "std-value", num: null, group: "std" },
   { v: 32, label: "32", cls: "std-32", valueClass: "std-value", num: null, group: "std" },
-  { v: 64, label: "32", cls: "std-32", valueClass: "std-value", num: null, group: "std" },
+  { v: 64, label: "64", cls: "std-32", valueClass: "std-value", num: null, group: "std" },
   { v: 2, label: "2", cls: "std-4", valueClass: "std-value", num: null, group: "std" },
   { v: 1.333, label: "2.", cls: "std-4", valueClass: "std-value", num: null, group: "std" },
   { v: 1, label: "1", cls: "std-4", valueClass: "std-value", num: null, group: "std" },
