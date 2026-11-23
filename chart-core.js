@@ -152,6 +152,33 @@ function isCanonicalStandardGap(deltaBeat, matchedValueInfo) {
   return diff <= 3e-3
 }
 
+// 近似时值的绝对容差：一个 1/32 拍网格（取整误差上界）
+const APPROX_GAP_TOL = 0.032
+function isApproxValue(gap, info) {
+  if (!info || info.unknown || !isFinite(gap) || gap <= 0) return false
+  const ideal = 4 / info.v
+  if (ideal > 1 + 1e-9) return true
+  return Math.abs(ideal - gap) <= APPROX_GAP_TOL
+}
+
+// 复合细分
+const COMPOSITE_MAX_N = 16
+function compositeUnitInfo(gap) {
+  if (!(gap > 0) || gap > 1 + 1e-9) return null
+  let best = null
+  for (const lv of LEGAL_VALUES) {
+    if (lv.group !== "trip" && lv.group !== "quin" && lv.group !== "sept" && lv.group !== "nine") continue
+    const unit = 4 / lv.v
+    if (!(unit > 0) || unit >= gap - 1e-9) continue
+    if (unit < 0.1 - 1e-9) continue
+    const n = Math.round(gap / unit)
+    if (n < 2 || n > COMPOSITE_MAX_N) continue
+    if (Math.abs(gap - n * unit) > 3e-3) continue
+    if (!best || unit > best.unit) best = { info: lv, unit: unit }
+  }
+  return best ? best.info : null
+}
+
 // BPM 显示保留最多两位小数
 function fmtBpm(v) {
   if (!isFinite(v)) return "--"
@@ -185,16 +212,16 @@ const LEGAL_VALUES = [
   { v: 5, label: "5", cls: "quin-5", valueClass: "quin-value", num: "5", group: "quin" },
   { v: 10, label: "10", cls: "quin-10", valueClass: "quin-value", num: "5", group: "quin" },
   { v: 20, label: "20", cls: "quin-20", valueClass: "quin-value", num: "5", group: "quin" },
-  { v: 40, label: "20", cls: "quin-20", valueClass: "quin-value", num: "5", group: "quin" },
+  { v: 40, label: "40", cls: "quin-20", valueClass: "quin-value", num: "5", group: "quin" },
   { v: 6.6667, label: "20", cls: "quin-20", valueClass: "quin-value", num: "5", group: "quin" },
   // 七连音
   { v: 7, label: "7", cls: "sept-7", valueClass: "sept-value", num: "7", group: "sept" },
   { v: 14, label: "14", cls: "sept-14", valueClass: "sept-value", num: "7", group: "sept" },
-  { v: 28, label: "14", cls: "sept-14", valueClass: "sept-value", num: "7", group: "sept" },
+  { v: 28, label: "28", cls: "sept-14", valueClass: "sept-value", num: "7", group: "sept" },
   // 九连音
   { v: 9, label: "9", cls: "nine-9", valueClass: "nine-value", num: "9", group: "nine" },
   { v: 18, label: "18", cls: "nine-18", valueClass: "nine-value", num: "9", group: "nine" },
-  { v: 36, label: "18", cls: "nine-18", valueClass: "nine-value", num: "9", group: "nine" },
+  { v: 36, label: "36", cls: "nine-18", valueClass: "nine-value", num: "9", group: "nine" },
 ]
 
 const UNKNOWN_VALUE = { v: null, label: "?", cls: "unk", valueClass: "unk-value", num: null, group: "unk" }
@@ -243,6 +270,8 @@ function groupByNearestNeighbor(withBeat) {
     let borrowFrom = -1
     const lg = leftGap[i], rg = rightGap[i]
     const ownGap = (rg != null) ? rg : ((lg != null) ? lg : 1.0)
+    const ownInfo = matchValue(4 / ownGap)
+    const ownComposite = !isCanonicalStandardGap(ownGap, ownInfo) ? compositeUnitInfo(ownGap) : null
     if (lg != null && rg != null) {
       if (lg < rg - 1e-9 && !borrowed[i - 1]) { nearestGap = lg; borrowFrom = i - 1 }
       else nearestGap = rg
@@ -260,10 +289,16 @@ function groupByNearestNeighbor(withBeat) {
       shown = result[borrowFrom].groupColor
     } else {
       const color = matchValue(4 / nearestGap)
-      shown = (ownGap > 1 + 1e-9 || !color.unknown)
-        ? color : Object.assign({}, UNKNOWN_VALUE, { label: color.label })
+      let chosen = color
+      let composite = null
+      if (!isCanonicalStandardGap(nearestGap, color)) {
+        composite = compositeUnitInfo(nearestGap)
+        if (composite) chosen = composite
+      }
+      shown = (ownGap > 1 + 1e-9 || composite || isApproxValue(nearestGap, color))
+        ? chosen : Object.assign({}, UNKNOWN_VALUE, { label: color.label })
     }
-    borrowed[i] = shown.label !== matchValue(4 / ownGap).label
+    borrowed[i] = shown.label !== (ownComposite ? ownComposite.label : ownInfo.label)
     result[i] = {
       groupColor: shown,
       actualLeftGap: leftGap[i],
@@ -655,6 +690,8 @@ function parseChart(raw, opts) {
     }
 
     let actualValueInfo = valueOfGap(ownGap, cur.ghostValue)
+    const ownCompositeInfo = (ownGap != null && ownGap > 0 && cur.ghostValue == null &&
+      !isCanonicalStandardGap(ownGap, actualValueInfo)) ? compositeUnitInfo(ownGap) : null
 
     // 组色
     const colorInfo = (cur.hasGhost && !cur.hasNormal)
@@ -670,7 +707,8 @@ function parseChart(raw, opts) {
     } else if (ownGap == null || ownGap <= 0) {
       beatLabel = actualValueInfo.label
     } else {
-      beatLabel = (isCanonicalStandardGap(ownGap, actualValueInfo) || (alignNotes && !actualValueInfo.unknown))
+      beatLabel = (isCanonicalStandardGap(ownGap, actualValueInfo) ||
+        (alignNotes && isApproxValue(ownGap, actualValueInfo) && !ownCompositeInfo))
         ? actualValueInfo.label
         : formatBeatGapFraction(ownGap)
       if (ownGap > 1 + 1e-9 && actualValueInfo.v !== null && actualValueInfo.v <= 1) beatLabel = "1"
@@ -689,6 +727,13 @@ function parseChart(raw, opts) {
       }
     }
 
+    // 复合细分用细分单位的组色；其余在「认了但超出取整上界」时退 unk-value
+    const labelClass = ownCompositeInfo
+      ? ownCompositeInfo.valueClass
+      : ((ownGap != null && ownGap > 0 && cur.ghostValue == null &&
+          !actualValueInfo.unknown && !isApproxValue(ownGap, actualValueInfo))
+        ? "unk-value" : actualValueInfo.valueClass)
+
     notes.push({
       beatVal: cur.beatVal,
       second,
@@ -696,6 +741,7 @@ function parseChart(raw, opts) {
       colorInfo,
       actualValueInfo,
       beatLabel,
+      labelClass,      // 无法断言成标准时值时用 unk-value
       column: cur.column,
       chordCount: cur.chordCount,  // 多押数量
       uid: cur.uid,                // 该点身份
@@ -714,7 +760,8 @@ function parseChart(raw, opts) {
         if (cur.ghostValue != null) gl = gv.label
         else if (ghostGapOwn == null || ghostGapOwn <= 0) gl = gv.label
         else {
-          gl = (isCanonicalStandardGap(ghostGapOwn, gv) || (alignNotes && !gv.unknown))
+          const ghostComposite = !isCanonicalStandardGap(ghostGapOwn, gv) ? compositeUnitInfo(ghostGapOwn) : null
+          gl = (isCanonicalStandardGap(ghostGapOwn, gv) || (alignNotes && isApproxValue(ghostGapOwn, gv) && !ghostComposite))
             ? gv.label : formatBeatGapFraction(ghostGapOwn)
           if (ghostGapOwn > 1 + 1e-9 && gv.v !== null && gv.v <= 1) gl = "1"
         }

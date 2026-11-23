@@ -2963,7 +2963,7 @@
       const needsLabel = true
       if (needsLabel) {
         const vlbl = document.createElement("div")
-        const displayValueClass = (beatCount > 1) ? "std-value" : nt.actualValueInfo.valueClass
+        const displayValueClass = (beatCount > 1) ? "std-value" : (nt.labelClass || nt.actualValueInfo.valueClass)
         vlbl.className = `value-label ${displayValueClass}`
         vlbl.textContent = nt.beatLabel || nt.actualValueInfo.label
         el.appendChild(vlbl)

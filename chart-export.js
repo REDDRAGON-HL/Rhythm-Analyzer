@@ -1062,7 +1062,7 @@ function drawExportFrame(sec) {
     const isChordHi = state.showChords && nt.chordCount >= 2
     if (!nt.ghostOnly) drawNoteBody(nt, it.x, midY, isChordHi, 1)
     const beatCount = 4 / nt.actualValueInfo.v
-    const vc = (beatCount > 1) ? "std-value" : nt.actualValueInfo.valueClass
+    const vc = (beatCount > 1) ? "std-value" : (nt.labelClass || nt.actualValueInfo.valueClass)
     ctx.globalAlpha = nt.ghostOnly ? 0.45 : 1
     ctx.fillStyle = EXPORT_VALUE_COLORS[vc] || "#93c5fd"
     ctx.font = "700 " + (state.valueFontSize || 11) + "px " + EXPORT_FONT()
