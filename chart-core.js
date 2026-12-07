@@ -167,7 +167,8 @@ function compositeUnitInfo(gap) {
   if (!(gap > 0) || gap > 1 + 1e-9) return null
   let best = null
   for (const lv of LEGAL_VALUES) {
-    if (lv.group !== "trip" && lv.group !== "quin" && lv.group !== "sept" && lv.group !== "nine") continue
+    const g = lv.group
+    if (g !== "std" && g !== "trip" && g !== "quin" && g !== "sept" && g !== "nine") continue
     const unit = 4 / lv.v
     if (!(unit > 0) || unit >= gap - 1e-9) continue
     if (unit < 0.1 - 1e-9) continue
@@ -240,6 +241,14 @@ function matchValue(computedValue) {
     return { ...best, unknown: true, baseLabel: best.label, v: Math.round(computedValue * 10) / 10, label: `≈${Math.round(computedValue * 10) / 10}` }
   }
   return { ...best }
+}
+
+function explicitValueInfo(v) {
+  if (!(typeof v === "number" && v > 0)) return { ...LEGAL_VALUES.find(l => l.v == 4) }
+  for (const lv of LEGAL_VALUES) {
+    if (Math.abs(lv.v - v) / lv.v <= 1e-3) return { ...lv }
+  }
+  return Object.assign({}, UNKNOWN_VALUE, { v: v, label: String(Math.round(v * 1000) / 1000) })
 }
 
 /* ==================== 就近染色 ==================== */
@@ -652,8 +661,7 @@ function parseChart(raw, opts) {
       ghostColorMap.set(noteEditKey(adjacent[ai].beatVal), groups[ai].groupColor)
     }
     for (const [k, v] of explicitVals) {
-      const info = matchValue(v)
-      ghostColorMap.set(k, info.unknown ? Object.assign({}, UNKNOWN_VALUE, { label: info.label }) : info)
+      ghostColorMap.set(k, explicitValueInfo(v))
     }
   }
   const normalColorMap = new Map()
@@ -679,12 +687,7 @@ function parseChart(raw, opts) {
     }
 
     const valueOfGap = function (gap, explicitV) {
-      if (typeof explicitV === "number" && explicitV > 0) {
-        const info = matchValue(explicitV)
-        return info.unknown
-          ? Object.assign({}, UNKNOWN_VALUE, { v: explicitV, label: "≈" + (Math.round((4 / explicitV) * 100) / 100) })
-          : info
-      }
+      if (typeof explicitV === "number" && explicitV > 0) return explicitValueInfo(explicitV)
       if (gap == null || gap <= 0) return { ...LEGAL_VALUES.find(l => l.v == 4) }
       return matchValue(4 / gap)
     }

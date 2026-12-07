@@ -39,10 +39,12 @@ registerChartAdapter(
       segs.push({ ms: e.ms, bpm: e.bpm, beat: 0 })
     }
     // 逐段积分
+    const hasBpmChange = segs.some((s, i) => i > 0 && Math.abs(s.bpm - segs[i - 1].bpm) > 1e-9)
     for (let i = 1; i < segs.length; i++) {
       const rawStep = (segs[i].ms - segs[i - 1].ms) * segs[i - 1].bpm / 60000
       const step = hasTrackSpeed ? Math.max(0.25, Math.round(rawStep / 0.25) * 0.25) : rawStep
-      segs[i].beat = segs[i - 1].beat + step
+      const nb = segs[i - 1].beat + step
+      segs[i].beat = (hasBpmChange && !hasTrackSpeed) ? snapBeat(nb, quantumForBpm(segs[i].bpm)) : nb
     }
     const time = segs.map(s => {
       const total = Math.round(s.beat * DENOM)
@@ -65,6 +67,7 @@ registerChartAdapter(
     const pickBeat = (ms, jsonBeat) => {
       if (typeof ms != "number") return jsonBeat
       const grid = beatAtMs(ms)
+      if (hasBpmChange && !hasTrackSpeed) return grid
       return (typeof jsonBeat == "number" && Math.abs(grid - jsonBeat) < 0.01) ? jsonBeat : grid
     }
 
@@ -79,7 +82,6 @@ registerChartAdapter(
     for (const m of meterEvs) {
       const beat = snapBeat(beatAtMs(m.ms), quantumAtMs(m.ms))
       const last = meters[meters.length - 1]
-      if (last && Math.abs(last.num - m.num) < 1e-9) continue
       if (last && Math.abs(last.beat - beat) < 1e-9) { last.num = m.num; continue }
       meters.push({ beat: beat, num: m.num, den: 4 })
     }

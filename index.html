@@ -519,6 +519,15 @@
     color: #cbd5e1;
   }
 
+  .meter-entry.bpm-entry {
+    color: #93c5fd;
+  }
+
+  .meter-entry.bpm-head {
+    color: #94a3b8;
+    margin-top: 6px;
+  }
+
   .meter-entry button {
     padding: 4px 10px;
     font-size: 12px;
@@ -2295,6 +2304,21 @@
         row.append(label, edit, remove)
         list.appendChild(row)
       })
+    if (hasChart) {
+      const bpmSegs = (state.chart.bpmSegments || []).filter(function (s) { return s && s.startBeat > 1e-9 })
+      if (bpmSegs.length) {
+        const bpmHead = document.createElement("div")
+        bpmHead.className = "meter-entry bpm-entry bpm-head"
+        bpmHead.textContent = "BPM 节点"
+        list.appendChild(bpmHead)
+        bpmSegs.forEach(function (s) {
+          const row = document.createElement("div")
+          row.className = "meter-entry bpm-entry"
+          row.textContent = "第 " + formatMeterBeat(s.startBeat) + " 拍（" + fmtTime(s.startTime) + "）：BPM " + fmtBpm(s.bpm)
+          list.appendChild(row)
+        })
+      }
+    }
     const meter = hasChart ? meterAtBeat(state.playBeat) : { num: state.beatsPerBar, den: state.beatUnit }
     $("currentMeter").textContent = meter.num + "/" + meter.den
   }
