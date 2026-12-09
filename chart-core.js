@@ -243,12 +243,13 @@ function matchValue(computedValue) {
   return { ...best }
 }
 
-function explicitValueInfo(v) {
+function explicitValueInfo(v, text) {
+  const typed = (typeof text === "string" && text.trim()) ? text.trim() : null
   if (!(typeof v === "number" && v > 0)) return { ...LEGAL_VALUES.find(l => l.v == 4) }
   for (const lv of LEGAL_VALUES) {
     if (Math.abs(lv.v - v) / lv.v <= 1e-3) return { ...lv }
   }
-  return Object.assign({}, UNKNOWN_VALUE, { v: v, label: String(Math.round(v * 1000) / 1000) })
+  return Object.assign({}, UNKNOWN_VALUE, { v: v, label: typed || String(Math.round(v * 1000) / 1000) })
 }
 
 /* ==================== 就近染色 ==================== */
@@ -461,12 +462,16 @@ function applyNoteEdits(taps, edits) {
   const moved = new Map()
   const ghostSet = new Map()
   const ghostValueSet = new Map()
+  const ghostValueTextSet = new Map()
   for (const e of list) {
     if (!e) continue
     if (e.kind === "remove") removed.add(e.uid)
     else if (e.kind === "move") moved.set(e.uid, e.to)
     else if (e.kind === "ghost") ghostSet.set(e.uid, !!e.ghost)
-    else if (e.kind === "ghostValue") ghostValueSet.set(e.uid, (typeof e.value === "number" && e.value > 0) ? e.value : null)
+    else if (e.kind === "ghostValue") {
+      ghostValueSet.set(e.uid, (typeof e.value === "number" && e.value > 0) ? e.value : null)
+      ghostValueTextSet.set(e.uid, (typeof e.text === "string" && e.text.trim()) ? e.text.trim() : null)
+    }
   }
   const seen = new Map()
   const out = []
@@ -480,6 +485,8 @@ function applyNoteEdits(taps, edits) {
     const ghost = ghostSet.has(uid) ? ghostSet.get(uid) : !!t.ghost
     const gv = ghostValueSet.has(uid) ? ghostValueSet.get(uid)
       : ((typeof t.ghostValue == "number" && t.ghostValue > 0) ? t.ghostValue : null)
+    const gvText = ghostValueTextSet.has(uid) ? ghostValueTextSet.get(uid)
+      : ((typeof t.ghostValueText === "string" && t.ghostValueText) ? t.ghostValueText : null)
     out.push({
       beatVal: isMoved ? moved.get(uid) : t.beatVal,
       column: t.column,
@@ -488,6 +495,7 @@ function applyNoteEdits(taps, edits) {
       userSet: isMoved,
       ghost: ghost,
       ghostValue: gv,
+      ghostValueText: gvText,
       chainId: (t.chainId != null ? t.chainId : null),
       chainInner: !!t.chainInner
     })
@@ -498,10 +506,13 @@ function applyNoteEdits(taps, edits) {
       const aGhost = ghostSet.has(auid) ? ghostSet.get(auid) : !!e.ghost
       const aGv = ghostValueSet.has(auid) ? ghostValueSet.get(auid)
         : ((typeof e.ghostValue == "number" && e.ghostValue > 0) ? e.ghostValue : null)
+      const aGvText = ghostValueTextSet.has(auid) ? ghostValueTextSet.get(auid)
+        : ((typeof e.ghostValueText === "string" && e.ghostValueText) ? e.ghostValueText : null)
       out.push({
         beatVal: e.beatVal, column: 0, noteType: 0, uid: auid, userSet: true,
         ghost: aGhost,
-        ghostValue: aGv
+        ghostValue: aGv,
+        ghostValueText: aGvText
       })
     }
   }
@@ -545,7 +556,7 @@ function parseChart(raw, opts) {
   if (!showHoldTail) filteredTaps = filteredTaps.filter(t => t.noteType !== TYPE_HOLD_TAIL)
 
   // 转换拍数并排序，保留 noteType / uid / userSet / chainId / chainInner 供 notes 字段透传
-  const sorted = filteredTaps.map(t => ({ beatVal: t.beatVal, column: t.column, noteType: t.noteType || 0, uid: t.uid, userSet: !!t.userSet, chainId: (t.chainId != null ? t.chainId : null), chainInner: !!t.chainInner, ghost: !!t.ghost, ghostValue: (typeof t.ghostValue == "number" ? t.ghostValue : null) }))
+  const sorted = filteredTaps.map(t => ({ beatVal: t.beatVal, column: t.column, noteType: t.noteType || 0, uid: t.uid, userSet: !!t.userSet, chainId: (t.chainId != null ? t.chainId : null), chainInner: !!t.chainInner, ghost: !!t.ghost, ghostValue: (typeof t.ghostValue == "number" ? t.ghostValue : null), ghostValueText: (typeof t.ghostValueText === "string" ? t.ghostValueText : null) }))
     .sort((a, b) => a.beatVal - b.beatVal)
   let rawTapCount = sorted.length
 
@@ -564,6 +575,7 @@ function parseChart(raw, opts) {
       if (t.ghost) {
         prev.hasGhost = true
         if (prev.ghostValue == null && t.ghostValue != null) prev.ghostValue = t.ghostValue
+        if (prev.ghostValueText == null && t.ghostValueText != null) prev.ghostValueText = t.ghostValueText
       } else {
         prev.hasNormal = true
       }
@@ -581,7 +593,8 @@ function parseChart(raw, opts) {
         chainId: t.chainId,
         hasGhost: !!t.ghost,
         hasNormal: !t.ghost,
-        ghostValue: (typeof t.ghostValue == "number" ? t.ghostValue : null)
+        ghostValue: (typeof t.ghostValue == "number" ? t.ghostValue : null),
+        ghostValueText: (typeof t.ghostValueText === "string" ? t.ghostValueText : null)
       })
     }
   }
@@ -653,15 +666,15 @@ function parseChart(raw, opts) {
     const adjacent = []
     const explicitVals = new Map()
     for (const g of ghostStream) {
-      if (typeof g.ghostValue === "number") explicitVals.set(noteEditKey(g.beatVal), g.ghostValue)
+      if (typeof g.ghostValue === "number") explicitVals.set(noteEditKey(g.beatVal), { v: g.ghostValue, text: g.ghostValueText })
       else adjacent.push(g)
     }
     const groups = adjacent.length ? groupByNearestNeighbor(adjacent) : []
     for (let ai = 0; ai < adjacent.length; ai++) {
       ghostColorMap.set(noteEditKey(adjacent[ai].beatVal), groups[ai].groupColor)
     }
-    for (const [k, v] of explicitVals) {
-      ghostColorMap.set(k, explicitValueInfo(v))
+    for (const [k, x] of explicitVals) {
+      ghostColorMap.set(k, explicitValueInfo(x.v, x.text))
     }
   }
   const normalColorMap = new Map()
@@ -686,13 +699,13 @@ function parseChart(raw, opts) {
       else ownGap = (ghostGapOwn != null) ? ghostGapOwn : normalGapOwn
     }
 
-    const valueOfGap = function (gap, explicitV) {
-      if (typeof explicitV === "number" && explicitV > 0) return explicitValueInfo(explicitV)
+    const valueOfGap = function (gap, explicitV, explicitText) {
+      if (typeof explicitV === "number" && explicitV > 0) return explicitValueInfo(explicitV, explicitText)
       if (gap == null || gap <= 0) return { ...LEGAL_VALUES.find(l => l.v == 4) }
       return matchValue(4 / gap)
     }
 
-    let actualValueInfo = valueOfGap(ownGap, cur.ghostValue)
+    let actualValueInfo = valueOfGap(ownGap, cur.ghostValue, cur.ghostValueText)
     const ownCompositeInfo = (ownGap != null && ownGap > 0 && cur.ghostValue == null &&
       !isCanonicalStandardGap(ownGap, actualValueInfo)) ? compositeUnitInfo(ownGap) : null
 
@@ -756,9 +769,10 @@ function parseChart(raw, opts) {
       hasGhost: !!cur.hasGhost,     // 含半透明音
       ghostOnly: !!cur.hasGhost && !cur.hasNormal,
       ghostValue: (typeof cur.ghostValue === "number") ? cur.ghostValue : null,
+      ghostValueText: (typeof cur.ghostValueText === "string" && cur.ghostValueText) ? cur.ghostValueText : null,
       ghostLayer: (function () {
         if (!(cur.hasGhost && cur.hasNormal)) return null
-        const gv = valueOfGap(ghostGapOwn, cur.ghostValue)
+        const gv = valueOfGap(ghostGapOwn, cur.ghostValue, cur.ghostValueText)
         let gl = null
         if (cur.ghostValue != null) gl = gv.label
         else if (ghostGapOwn == null || ghostGapOwn <= 0) gl = gv.label

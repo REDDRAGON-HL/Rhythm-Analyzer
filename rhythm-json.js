@@ -41,6 +41,7 @@ registerChartAdapter(
       // 半透明 note
       if (t.ghost) o.ghost = true
       if (typeof t.ghostValue == "number" && t.ghostValue > 0) o.ghostValue = t.ghostValue
+      if (typeof t.ghostValueText === "string" && t.ghostValueText) o.ghostValueText = t.ghostValueText
       return o
     })
     const time = (raw.time || []).map(function (t) {

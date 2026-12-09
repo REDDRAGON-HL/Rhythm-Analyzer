@@ -2576,7 +2576,7 @@
           gvInput.type = "text"
           gvInput.className = "note-beat-input note-ghost-value-input"
           gvInput.placeholder = "时值"
-          gvInput.value = gv != null ? String(Math.round(gv * 1000) / 1000) : ""
+          gvInput.value = gv != null ? explicitValueInfo(gv, tapOfRow && tapOfRow.ghostValueText).label : ""
           gvInput.dataset.oldValue = gvInput.value
           gvInput.disabled = disabled
           gvInput.addEventListener("keydown", function (e) {
@@ -2707,7 +2707,7 @@
       if (v === null) {
         $("noteStatus").textContent = "已清空该半透明音的显式时值"
       } else {
-        state.noteEdits.push({ kind: "ghostValue", uid: uid, value: v })
+        state.noteEdits.push({ kind: "ghostValue", uid: uid, value: v, text: String(input.value || "").trim() })
         $("noteStatus").textContent = "已把该半透明音的时值固定为 v=" + (Math.round(v * 1000) / 1000)
       }
       const beat = noteBeatByUid(uid)
@@ -2785,6 +2785,7 @@
       const o = { beatVal: Math.round(t.beatVal * 1e6) / 1e6, noteType: t.noteType || 0, column: t.column }
       if (t.ghost) o.ghost = true
       if (typeof t.ghostValue === "number") o.ghostValue = t.ghostValue
+      if (typeof t.ghostValueText === "string" && t.ghostValueText) o.ghostValueText = t.ghostValueText
       return o
     })
     const data = {
