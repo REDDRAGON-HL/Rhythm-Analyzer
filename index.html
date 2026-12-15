@@ -1515,7 +1515,7 @@
     <div class="toolbar sub-row">
       <span class="load-picker" id="chartPicker">
         <label class="file-label" id="fileLabel">加载谱面
-          <input type="file" id="fileInput" accept=".json,.mc,.osu,.txt">
+          <input type="file" id="fileInput" accept=".json,.mc,.osu,.txt,.spc">
         </label>
         <div class="load-menu" id="chartMenu"></div>
       </span>
@@ -1662,7 +1662,7 @@
       <h3><a href="https://github.com/REDDRAGON-HL/Rhythm-Analyzer" target="_blank">说明</a></h3>
       <p class="info-item"><b>note数</b>显示 展示的 note 数 / 原始 note 数<br><b>载入</b>右键对应按钮可以退载<br><b>导出</b>相当多可调设置的导出
         同步使用当前的外部设置</p>
-      <p class="info-item"><b>支持的谱面格式:</b>Malody key、osu! mania、Phigros RPE / 官谱、Rizline、In Falsus JSON、Rotaeno
+      <p class="info-item"><b>支持的谱面格式:</b>Malody key、osu! mania、Phigros RPE / 官谱、Rizline、In Falsus JSON / SPC 文本、Rotaeno
         TXT<br>可点击音符手动标注节点拍号</p>
       <p class="info-item"><a href="https://github.com/REDDRAGON-HL/Rhythm-Analyzer"
           target="_blank"><b>github仓库:</b>REDDRAGON-HL/Rhythm-Analyzer</a></p>
@@ -3214,13 +3214,13 @@
     $("fileLabel").firstChild.textContent = f.name + " "
     const reader = new FileReader()
     reader.onload = function (ev) {
+      const text = String(ev.target.result).replace(/^\uFEFF/, "")
+      const ext = (f.name.split(".").pop() || "").toLowerCase()
       try {
         // 解析失败时把原文文本传下去，由适配器按内容识别
-        const text = String(ev.target.result).replace(/^\uFEFF/, "")
         let raw
         try { raw = JSON.parse(text) } catch (e2) { raw = text }
         // 扩展名传给解析器分发格式
-        const ext = (f.name.split(".").pop() || "").toLowerCase()
         state._parseRaw = raw; state._parseKind = ext
         resetNoteEdits()   // 换谱面清空增 / 删 / 改
         const chart = parseChart(raw, { kind: ext, showDrag: state.dragMode !== "off", dragMode: state.dragMode, showHoldTail: state.showHoldTail, beatsPerBar: state.beatsPerBar, beatUnit: state.beatUnit, beatOffset: state.beatOffset, alignNotes: state.alignNotes, noteEdits: state.noteEdits })
@@ -3250,7 +3250,7 @@
   })
 
   // 批量导入
-  const CHART_EXTS = ["json", "mc", "osu", "txt"]
+  const CHART_EXTS = ["json", "mc", "osu", "txt", "spc"]
   const AUDIO_EXTS = ["mp3", "wav", "ogg", "oga", "flac", "m4a", "aac", "opus", "weba", "webm", "wma", "aif", "aiff"]
 
   function fileExt(name) {
@@ -3279,6 +3279,14 @@
     if (ext === "mc") return true
     if (ext === "osu") return /osu file format v\d/i.test(text.slice(0, 200))
     if (ext === "txt") return /#\s*(Version|BPM|Note)/i.test(text.slice(0, 400))
+    if (ext === "spc") {
+      for (const line of text.split(/\r?\n/)) {
+        const t = line.trim()
+        if (!t || t.startsWith("#") || t.startsWith("//")) continue
+        return /^chart\s*\(/i.test(t)
+      }
+      return false
+    }
     if (ext === "json") {
       try {
         const o = JSON.parse(text)

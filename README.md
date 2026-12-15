@@ -73,7 +73,7 @@
 - Phigros RPE格式（.json）
 - Phigros 官谱格式（.json）（对变bpm的处理尚不完善）
 - Rizline（.json）
-- In Falsus（.json，手动导出的谱面 JSON；源文件暂不支持）
+- In Falsus（.json 手动导出 / 标准 SPC JSON、.spc 明文 SPC 文本；加密二进制源文件暂不支持）
 - Rotaeno（.txt）
 
 新增格式文件调用 `registerChartAdapter(name, detect, extract)` 注册，再在 index.html 加一行 `<script>` 即可——BPM 分段、时值识别、染色、多押合并、drag 开关、长条尾部开关等全部自动复用。接口契约见 `chart-core.js` 头部注释。
