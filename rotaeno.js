@@ -79,9 +79,16 @@ function extractRotaenoChart(raw) {
     return s.beat + (timeMs - s.timeMs) * s.bpm / 60000
   }
   const taps = []
-  for (const note of notes) {
-    if (note.kind === 2 && ![0, 1, 3].includes(note.slideType)) continue
-    taps.push({ beatVal: timeToBeat(note.timeMs), column: note.column, noteType: 0 })
+  const sorted = notes
+    .filter(note => !(note.kind === 2 && ![0, 1, 3].includes(note.slideType)))
+    .sort((a, b) => a.timeMs - b.timeMs)
+  for (let i = 0; i < sorted.length; i++) {
+    // 双押时值可能因为舍入误差而相差 1ms，取平均时值来覆盖
+    let j = i
+    while (j + 1 < sorted.length && sorted[j + 1].timeMs - sorted[i].timeMs <= 1) j++
+    const beatVal = timeToBeat((sorted[i].timeMs + sorted[j].timeMs) / 2)
+    for (let k = i; k <= j; k++) taps.push({ beatVal, column: sorted[k].column, noteType: 0 })
+    i = j
   }
   return {
     time: segments.map(s => ({ beat: [s.beat, 0, 1], bpm: s.bpm })),
